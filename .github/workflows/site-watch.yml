@@ -1,0 +1,35 @@
+name: site-watch
+# PC가 꺼져 있어도 도는 사이트 감시. GitHub 예약은 몇 시간씩 늦을 수 있어 자주 예약해 둔다.
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: 알림 시험(가짜 문제로 이슈를 열고 바로 닫음)
+        type: boolean
+        default: false
+  pull_request:
+    paths: ['.github/site-watch/**', '.github/workflows/site-watch.yml']
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: site-watch-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TEST_ALERT: ${{ inputs.test_alert && '1' || '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: 시험
+        if: github.event_name == 'pull_request'
+        run: node --test .github/site-watch/core.test.mjs
+      - name: 사이트 확인
+        run: node .github/site-watch/watch.mjs ${{ github.event_name == 'pull_request' && '--dry-run' || '' }}
